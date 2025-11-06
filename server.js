@@ -3,33 +3,32 @@ import { WebSocketServer } from "ws";
 const PORT = process.env.PORT || 8080;
 const wss = new WebSocketServer({ port: PORT });
 
-// GLOBAL memory for cloud vars
-let cloudVars = {}; // key-value store for your variables
+// Keep all messages in memory
+let messages = []; // stores all messages
 
 wss.on("connection", ws => {
   console.log("client connected");
 
-  // send current state to new client
-  ws.send(JSON.stringify({ type: "init", data: cloudVars }));
+  // Send all previous messages to new client
+  messages.forEach(msg => {
+    if (ws.readyState === ws.OPEN) ws.send(msg);
+  });
 
   ws.on("message", msg => {
-    const message = JSON.parse(msg.toString());
+    const messageStr = msg.toString();
 
-    // if the message is an update to cloud vars
-    if (message.type === "update") {
-      // update server memory
-      cloudVars[message.key] = message.value;
+    // Save to memory
+    messages.push(messageStr);
 
-      // broadcast to all clients
-      for (const client of wss.clients) {
-        if (client.readyState === ws.OPEN) {
-          client.send(JSON.stringify({ type: "update", key: message.key, value: message.value }));
-        }
+    // Broadcast to all clients
+    for (const client of wss.clients) {
+      if (client.readyState === ws.OPEN) {
+        client.send(messageStr);
       }
     }
   });
 
-  ws.send(JSON.stringify({ type: "connected", msg: "connected to Discratch WebSocket!" }));
+  ws.send("connected to Discratch WebSocket!");
 });
 
 console.log("WebSocket server running on port", PORT);
